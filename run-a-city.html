@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Run a City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+/* ── Design tokens ─────────────────────────────────────────── */
+:root {
+  /* Brand */
+  --c-red:       #E8365D;
+  --c-red-dark:  #C4224A;
+  --c-gold:      #D4456B;
+  --c-gold-bg:   #FFF0F4;
+  --c-gold-text: #6A1530;
+  --c-green:     #2A7A4B;
+
+  /* Neutrals */
+  --c-ink:       #1A0D10;
+  --c-paper:     #FDF8F9;
+  --c-cream:     #F5EAED;
+  --c-white:     #FFFFFF;
+  --c-muted:     #9A7880;
+  --c-border:    #E8D0D6;
+
+  /* Tag colours */
+  --c-tag-urban-border:  #3A5A9B;
+  --c-tag-urban-text:    #1A4A8B;
+  --c-tag-nature-border: #2A7A4B;
+  --c-tag-nature-text:   #1A6A3B;
+  --c-tag-trail-border:  #8B5A2A;
+  --c-tag-trail-text:    #6B3A1A;
+  --c-tag-views-border:  #C4456B;
+  --c-tag-views-text:    #8A1A3A;
+  --c-tag-flat-border:   var(--c-muted);
+  --c-tag-flat-text:     var(--c-muted);
+
+  /* Star colours */
+  --c-star-on:   #E8365D;
+  --c-star-off:  #E8D0D6;
+
+  /* Avatar palette — cycled by JS index */
+  --c-av-0: #E8365D;
+  --c-av-1: #C4224A;
+  --c-av-2: #F06292;
+  --c-av-3: #AD1457;
+  --c-av-4: #E91E8C;
+
+  /* Typography */
+  --f-sans:  'DM Sans',        sans-serif;
+  --f-mono:  'JetBrains Mono', monospace;
+  --f-disp:  'Syne',           sans-serif;
+
+  /* Spacing / shape */
+  --radius: 6px;
+
+  /* Map tiles */
+  --tile-dark:  url('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
+  --tile-light: url('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png');
+}
+
+/* ── Reset ─────────────────────────────────────────────────── */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--f-sans); background: var(--c-paper); color: var(--c-ink); min-height: 100vh; overflow-x: hidden; }
+
+/* ── Nav ────────────────────────────────────────────────────── */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px;
+  background: var(--c-ink); display: flex; align-items: center;
+  justify-content: space-between; padding: 0 1.5rem;
+  z-index: 9000; border-bottom: 3px solid var(--c-red);
+}
+.nav-logo {
+  font-family: var(--f-disp); font-weight: 800; font-size: 1.15rem;
+  color: var(--c-paper); cursor: pointer; border: none; background: none; letter-spacing: -.5px;
+}
+.nav-logo span { color: var(--c-red); }
+.nav-actions { display: flex; gap: .5rem; }
+
+.btn {
+  font-family: var(--f-mono); font-size: .58rem; letter-spacing: 1px;
+  text-transform: uppercase; padding: 5px 11px; cursor: pointer;
+  transition: all .15s; border: none; border-radius: var(--radius);
+}
+.btn--ghost { background: transparent; color: var(--c-muted); border: 1px solid #2a2a2a; }
+.btn--ghost:hover { color: var(--c-paper); border-color: #666; }
+.btn--red   { background: var(--c-red); color: var(--c-white); }
+.btn--red:hover { background: var(--c-red-dark); }
+.btn--ink   { background: var(--c-ink); color: var(--c-white); }
+.btn--ink:hover { background: var(--c-red); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ── Pages ──────────────────────────────────────────────────── */
+#page-home { position: absolute; top: 52px; left: 0; right: 0; bottom: 0; overflow-y: auto; }
+#page-city { position: absolute; top: 52px; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; }
+#page-city.visible { display: flex; }
+
+/* ── Hero ───────────────────────────────────────────────────── */
+.hero {
+  background: var(--c-ink); padding: 3.5rem 2rem 2.5rem;
+  position: relative; overflow: hidden;
+}
+.hero__glow {
+  position: absolute; bottom: -80px; left: -60px; width: 480px; height: 380px;
+  background: radial-gradient(ellipse, rgba(29,185,84,.14) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero__grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.hero__inner { max-width: 800px; margin: 0 auto; position: relative; }
+.hero__tag {
+  font-family: var(--f-mono); font-size: .56rem; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--c-red); margin-bottom: .7rem;
+}
+.hero__h1 {
+  font-family: var(--f-disp); font-weight: 800;
+  font-size: clamp(2.2rem, 6vw, 4.5rem); color: var(--c-paper);
+  line-height: 1; letter-spacing: -2px; margin-bottom: .8rem;
+}
+.hero__h1 em { color: var(--c-red); font-style: normal; }
+.hero__sub {
+  font-size: .9rem; color: var(--c-muted); max-width: 400px;
+  line-height: 1.7; margin-bottom: 1.75rem; font-weight: 300;
+}
+.hero__stats { display: flex; gap: 2rem; flex-wrap: wrap; }
+.stat__num {
+  font-family: var(--f-disp); font-weight: 800; font-size: 1.6rem;
+  color: var(--c-paper); display: block; line-height: 1;
+}
+.stat__lbl {
+  font-family: var(--f-mono); font-size: .5rem; letter-spacing: 2px;
+  color: var(--c-muted); text-transform: uppercase;
+}
+
+/* ── Search bar ─────────────────────────────────────────────── */
+.search-bar { background: var(--c-cream); padding: 1.1rem 2rem; border-bottom: 1px solid var(--c-border); }
+.search-bar__inner { max-width: 800px; margin: 0 auto; display: flex; gap: .5rem; }
+.search-bar__input {
+  flex: 1; padding: .6rem .85rem; border: 2px solid var(--c-border);
+  background: var(--c-white); font-family: var(--f-sans); font-size: .88rem;
+  color: var(--c-ink); outline: none; border-radius: var(--radius); transition: border-color .2s;
+}
+.search-bar__input:focus { border-color: var(--c-red); }
+.search-bar__go {
+  background: var(--c-red); color: var(--c-white); border: none;
+  padding: .6rem 1.1rem; font-family: var(--f-disp); font-weight: 700;
+  font-size: .82rem; cursor: pointer; border-radius: var(--radius);
+}
+
+/* ── Cities grid ─────────────────────────────────────────────── */
+.cities-section { max-width: 800px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+.section-label {
+  font-family: var(--f-mono); font-size: .52rem; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--c-muted);
+  display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem;
+}
+.section-label::after { content: ''; flex: 1; height: 1px; background: var(--c-border); }
+.cities-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .75rem; }
+
+.city-card {
+  background: var(--c-white); border: 1px solid var(--c-border);
+  padding: .95rem 1.1rem; cursor: pointer; transition: all .16s;
+  position: relative; overflow: hidden; border-radius: var(--radius);
+}
+.city-card::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+  background: var(--c-red); transform: scaleX(0); transform-origin: left; transition: transform .2s;
+}
+.city-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); transform: translateY(-1px); }
+.city-card:hover::after { transform: scaleX(1); }
+.city-card__name { font-family: var(--f-disp); font-weight: 800; font-size: .92rem; margin-bottom: .1rem; }
+.city-card__state {
+  font-family: var(--f-mono); font-size: .5rem; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--c-muted); margin-bottom: .55rem;
+}
+.city-card__meta { font-family: var(--f-mono); font-size: .5rem; color: var(--c-muted); }
+.city-card__meta strong { color: var(--c-ink); }
+.city-card__stars { display: flex; align-items: center; gap: .18rem; margin-top: .35rem; }
+.city-card__avg { font-family: var(--f-mono); font-size: .5rem; color: var(--c-muted); margin-left: .12rem; }
+
+.add-city-tile {
+  border: 2px dashed var(--c-border); background: transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .28rem; padding: .95rem; cursor: pointer; transition: all .16s;
+  min-height: 86px; color: var(--c-muted); border-radius: var(--radius);
+}
+.add-city-tile:hover { border-color: var(--c-red); color: var(--c-red); }
+.add-city-tile__plus { font-size: 1.4rem; line-height: 1; }
+.add-city-tile__lbl { font-family: var(--f-mono); font-size: .5rem; letter-spacing: 2px; text-transform: uppercase; }
+
+/* ── Skeleton loader ─────────────────────────────────────────── */
+.skel {
+  background: linear-gradient(90deg, var(--c-cream) 25%, var(--c-border) 50%, var(--c-cream) 75%);
+  background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: var(--radius);
+}
+.skel--card { height: 86px; }
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+/* ── City page top bar ───────────────────────────────────────── */
+.city-bar {
+  background: var(--c-ink); padding: .55rem 1.35rem;
+  display: flex; align-items: center; gap: .7rem;
+  border-bottom: 1px solid #1e1e1e; flex-shrink: 0;
+}
+.city-bar__back {
+  font-family: var(--f-mono); font-size: .56rem; letter-spacing: 1px;
+  color: var(--c-muted); background: none; border: none; cursor: pointer; transition: color .15s;
+}
+.city-bar__back:hover { color: var(--c-paper); }
+.city-bar__name { font-family: var(--f-disp); font-weight: 800; font-size: .88rem; color: var(--c-paper); }
+.city-bar__count { font-family: var(--f-mono); font-size: .5rem; letter-spacing: 1px; color: var(--c-muted); margin-left: auto; }
+
+/* ── Filter bar ──────────────────────────────────────────────── */
+.filter-bar {
+  background: var(--c-cream); padding: .45rem 1.35rem;
+  display: flex; gap: .35rem; flex-wrap: wrap; align-items: center;
+  border-bottom: 1px solid var(--c-border); flex-shrink: 0;
+}
+.filter-bar__sep { font-family: var(--f-mono); font-size: .48rem; letter-spacing: 1px; text-transform: uppercase; color: var(--c-muted); }
+.filter-bar__div { width: 1px; height: 12px; background: var(--c-border); margin: 0 .1rem; }
+.filter-pill {
+  font-family: var(--f-mono); font-size: .52rem; letter-spacing: 1px; text-transform: uppercase;
+  padding: 3px 7px; border: 1px solid var(--c-border); background: var(--c-white);
+  color: var(--c-muted); cursor: pointer; transition: all .12s; border-radius: 3px;
+}
+.filter-pill:hover, .filter-pill.is-active { background: var(--c-ink); border-color: var(--c-ink); color: var(--c-white); }
+
+/* ── City body layout ────────────────────────────────────────── */
+.city-body { display: grid; grid-template-columns: 350px 1fr; flex: 1; overflow: hidden; min-height: 0; }
+
+/* ── Route list ──────────────────────────────────────────────── */
+.route-list { overflow-y: auto; border-right: 1px solid var(--c-border); background: var(--c-paper); }
+.route-list::-webkit-scrollbar { width: 3px; }
+.route-list::-webkit-scrollbar-thumb { background: var(--c-border); }
+
+.route-row { padding: .8rem 1rem; border-bottom: 1px solid var(--c-border); cursor: pointer; transition: background .12s; }
+.route-row:hover { background: var(--c-cream); }
+.route-row.is-active { background: var(--c-ink); border-left: 3px solid var(--c-red); }
+.route-row.is-active .route-row__name { color: var(--c-paper); }
+.route-row.is-active .route-row__snip,
+.route-row.is-active .route-row__meta { color: #555; }
+.route-row.is-active .route-row__dist { background: var(--c-red); }
+.route-row__top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: .16rem; }
+.route-row__name { font-family: var(--f-disp); font-weight: 800; font-size: .86rem; color: var(--c-ink); flex: 1; margin-right: .4rem; line-height: 1.2; }
+.route-row__dist { font-family: var(--f-mono); font-size: .48rem; background: var(--c-ink); color: var(--c-white); padding: 2px 5px; letter-spacing: 1px; flex-shrink: 0; border-radius: 2px; }
+.route-row__snip { font-size: .72rem; color: var(--c-muted); line-height: 1.4; margin-bottom: .38rem; font-style: italic; }
+.route-row__bottom { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.route-row__meta { font-family: var(--f-mono); font-size: .46rem; color: var(--c-muted); }
+.route-row__stars { display: flex; gap: 1px; margin-left: auto; align-items: center; }
+.route-row__star { font-size: .6rem; color: var(--c-star-on); }
+.route-row__star.is-off { color: var(--c-star-off); }
+.route-row__avg { font-family: var(--f-mono); font-size: .46rem; color: var(--c-muted); margin-left: 2px; }
+.route-row__by { font-family: var(--f-mono); font-size: .46rem; color: var(--c-muted); margin-top: .22rem; }
+.route-row__no-rating { font-family: var(--f-mono); font-size: .44rem; color: var(--c-muted); }
+
+/* ── Tag chips ───────────────────────────────────────────────── */
+.tag { font-family: var(--f-mono); font-size: .46rem; letter-spacing: 1px; text-transform: uppercase; padding: 1px 4px; border: 1px solid; border-radius: 2px; }
+.tag--urban  { border-color: var(--c-tag-urban-border);  color: var(--c-tag-urban-text); }
+.tag--nature { border-color: var(--c-tag-nature-border); color: var(--c-tag-nature-text); }
+.tag--trail  { border-color: var(--c-tag-trail-border);  color: var(--c-tag-trail-text); }
+.tag--views  { border-color: var(--c-tag-views-border);  color: var(--c-tag-views-text); }
+.tag--flat   { border-color: var(--c-tag-flat-border);   color: var(--c-tag-flat-text); }
+
+/* ── Map + detail pane ───────────────────────────────────────── */
+.map-side { display: flex; flex-direction: column; overflow: hidden; }
+#city-map { flex: 1; min-height: 0; }
+.detail-pane { height: 310px; overflow-y: auto; background: var(--c-white); border-top: 2px solid var(--c-border); flex-shrink: 0; }
+.detail-pane::-webkit-scrollbar { width: 3px; }
+.detail-pane::-webkit-scrollbar-thumb { background: var(--c-border); }
+
+.detail-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; color: var(--c-muted); }
+.detail-empty__icon { font-size: 1.5rem; }
+.detail-empty__text { font-family: var(--f-mono); font-size: .56rem; letter-spacing: 2px; text-transform: uppercase; }
+
+.detail-inner { padding: .95rem 1.2rem; }
+.detail-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: .5rem; gap: .4rem; flex-wrap: wrap; }
+.detail-title { font-family: var(--f-disp); font-weight: 800; font-size: 1.2rem; color: var(--c-ink); letter-spacing: -.5px; }
+.detail-tags { display: flex; gap: .3rem; flex-wrap: wrap; }
+.detail-stats { display: flex; gap: 1.1rem; margin-bottom: .55rem; flex-wrap: wrap; }
+.detail-stat__val { font-family: var(--f-disp); font-weight: 800; font-size: .92rem; color: var(--c-red); display: block; line-height: 1; }
+.detail-stat__lbl { font-family: var(--f-mono); font-size: .46rem; letter-spacing: 1px; text-transform: uppercase; color: var(--c-muted); }
+.detail-by { font-family: var(--f-mono); font-size: .52rem; color: var(--c-muted); margin-bottom: .5rem; }
+.detail-by span { color: var(--c-ink); }
+.detail-desc { font-size: .8rem; line-height: 1.72; color: #3A3530; margin-bottom: .75rem; }
+.detail-tip {
+  background: var(--c-gold-bg); border-left: 3px solid var(--c-gold);
+  padding: .38rem .6rem; font-size: .72rem; color: var(--c-gold-text);
+  margin-bottom: .9rem; line-height: 1.5; border-radius: 0 3px 3px 0;
+}
+.detail-tip__label {
+  font-family: var(--f-mono); font-size: .46rem; letter-spacing: 1px;
+  text-transform: uppercase; display: block; margin-bottom: .1rem; color: var(--c-gold);
+}
+
+/* ── Rating ──────────────────────────────────────────────────── */
+.rating-section { border-top: 1px solid var(--c-border); padding-top: .8rem; margin-bottom: .8rem; }
+.rating-section__title { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 2px; text-transform: uppercase; color: var(--c-muted); margin-bottom: .4rem; }
+.big-stars { display: flex; gap: .22rem; margin-bottom: .28rem; }
+.big-star { font-size: 1.35rem; cursor: pointer; color: var(--c-star-off); transition: color .1s, transform .08s; line-height: 1; user-select: none; }
+.big-star.is-lit { color: var(--c-star-on); }
+.big-star:hover { transform: scale(1.12); }
+.rating-hint { font-family: var(--f-mono); font-size: .5rem; color: var(--c-muted); }
+.rating-thanks { font-family: var(--f-mono); font-size: .54rem; color: var(--c-green); letter-spacing: 1px; margin-top: .18rem; }
+.rating-avg { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; }
+.rating-avg__num { font-family: var(--f-disp); font-weight: 800; font-size: 1.2rem; color: var(--c-ink); }
+.rating-avg__stars { display: flex; gap: 2px; }
+.rating-avg__star { font-size: .72rem; color: var(--c-star-on); }
+.rating-avg__star.is-off { color: var(--c-star-off); }
+.rating-avg__count { font-family: var(--f-mono); font-size: .5rem; color: var(--c-muted); }
+
+/* ── Comments ────────────────────────────────────────────────── */
+.comments-section { border-top: 1px solid var(--c-border); padding-top: .8rem; }
+.comments-section__head { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 2px; text-transform: uppercase; color: var(--c-muted); margin-bottom: .6rem; }
+.comment { display: flex; gap: .45rem; margin-bottom: .55rem; padding: .45rem .6rem; background: var(--c-paper); border-radius: var(--radius); }
+.comment.is-own { border-left: 2px solid var(--c-red); }
+.comment__avatar { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--f-disp); font-weight: 800; font-size: .6rem; color: var(--c-white); flex-shrink: 0; }
+.comment__user { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 1px; color: var(--c-red); margin-bottom: .06rem; }
+.comment__stars { display: flex; gap: 1px; margin-bottom: .06rem; }
+.comment__star { font-size: .56rem; color: var(--c-star-on); }
+.comment__star.is-off { color: var(--c-star-off); }
+.comment__body { font-size: .76rem; color: #333; line-height: 1.5; }
+.comment__time { font-family: var(--f-mono); font-size: .44rem; color: var(--c-muted); margin-top: .06rem; }
+
+.comment-form { margin-top: .75rem; }
+.comment-form__label { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 2px; text-transform: uppercase; color: var(--c-muted); margin-bottom: .4rem; }
+.comment-form__fields { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: .38rem; }
+.comment-form__input {
+  padding: .46rem .62rem; border: 1px solid var(--c-border);
+  background: var(--c-white); color: var(--c-ink); outline: none;
+  font-family: var(--f-sans); font-size: .78rem; transition: border-color .18s; border-radius: var(--radius);
+}
+.comment-form__input:focus { border-color: var(--c-red); }
+.comment-form__input--wide { grid-column: 1 / -1; }
+.comment-form__bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .38rem; }
+.comment-form__star-row { display: flex; align-items: center; gap: .15rem; }
+.comment-form__star-lbl { font-family: var(--f-mono); font-size: .48rem; color: var(--c-muted); letter-spacing: 1px; margin-right: .2rem; }
+.comment-form__star { font-size: .95rem; cursor: pointer; color: var(--c-star-off); transition: color .1s; user-select: none; }
+.comment-form__star.is-lit { color: var(--c-star-on); }
+.comment-form__star-val { font-family: var(--f-mono); font-size: .48rem; color: var(--c-muted); margin-left: .2rem; }
+
+/* ── Loading ─────────────────────────────────────────────────── */
+.loading-msg { padding: 2rem; text-align: center; font-family: var(--f-mono); font-size: .56rem; letter-spacing: 1px; color: var(--c-muted); }
+.spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--c-border); border-top-color: var(--c-red); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: .4rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Modals ──────────────────────────────────────────────────── */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 9500; align-items: flex-start; justify-content: center; padding: 58px 1rem 1rem; overflow-y: auto; }
+.overlay.is-open { display: flex; }
+.modal { background: var(--c-white); width: 100%; max-width: 700px; border-top: 4px solid var(--c-red); flex-shrink: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.modal--sm { max-width: 410px; }
+.modal__head { background: var(--c-ink); padding: .95rem 1.25rem; display: flex; justify-content: space-between; align-items: center; }
+.modal__title { font-family: var(--f-disp); font-weight: 800; font-size: 1rem; color: var(--c-paper); }
+.modal__close { background: none; border: none; color: var(--c-muted); font-size: 1.05rem; cursor: pointer; line-height: 1; transition: color .15s; }
+.modal__close:hover { color: var(--c-paper); }
+.modal__body { padding: 1.2rem 1.25rem; }
+.modal__foot { padding: .8rem 1.25rem; border-top: 1px solid var(--c-border); display: flex; justify-content: flex-end; gap: .45rem; background: var(--c-paper); }
+
+/* ── Form elements ───────────────────────────────────────────── */
+.form-row { margin-bottom: .8rem; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-bottom: .8rem; }
+.form-label { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--c-muted); display: block; margin-bottom: .26rem; }
+.form-input, .form-select, .form-textarea {
+  width: 100%; padding: .5rem .7rem; border: 1px solid var(--c-border);
+  background: var(--c-paper); font-family: var(--f-sans); font-size: .83rem;
+  color: var(--c-ink); outline: none; transition: border-color .18s; border-radius: var(--radius);
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--c-red); }
+.form-textarea { height: 70px; resize: vertical; }
+.form-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0l4.5 5L9 0z' fill='%238A8070'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center;
+  background-color: var(--c-paper); padding-right: 1.6rem;
+}
+.tag-picker { display: flex; gap: .32rem; flex-wrap: wrap; }
+.tag-toggle {
+  font-family: var(--f-mono); font-size: .52rem; letter-spacing: 1px; text-transform: uppercase;
+  padding: 3px 8px; border: 1px solid var(--c-border); background: var(--c-white);
+  color: var(--c-muted); cursor: pointer; transition: all .12s; border-radius: 3px;
+}
+.tag-toggle.is-on { background: var(--c-ink); border-color: var(--c-ink); color: var(--c-white); }
+
+/* ── Draw map toolbar ────────────────────────────────────────── */
+.draw-toolbar {
+  background: var(--c-cream); border: 1px solid var(--c-border);
+  padding: .38rem .62rem; margin-bottom: .32rem;
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: .32rem; border-radius: var(--radius);
+}
+.draw-toolbar__hint { font-family: var(--f-mono); font-size: .52rem; letter-spacing: 1px; color: var(--c-muted); }
+.draw-toolbar__btns { display: flex; gap: .32rem; }
+.draw-btn {
+  font-family: var(--f-mono); font-size: .5rem; letter-spacing: 1px; text-transform: uppercase;
+  padding: 3px 7px; border: 1px solid var(--c-border); background: var(--c-white);
+  color: var(--c-muted); cursor: pointer; transition: all .12s; border-radius: 3px;
+}
+.draw-btn:hover { background: var(--c-ink); color: var(--c-white); border-color: var(--c-ink); }
+.draw-btn.is-active { background: var(--c-red); color: var(--c-white); border-color: var(--c-red); }
+#draw-map { height: 260px; border: 1px solid var(--c-border); border-radius: var(--radius); }
+.draw-count { font-family: var(--f-mono); font-size: .46rem; color: var(--c-muted); margin-top: .2rem; letter-spacing: 1px; }
+
+/* ── Route label on map ──────────────────────────────────────── */
+.route-label {
+  color: var(--c-white); font-family: var(--f-mono); font-size: .52rem;
+  letter-spacing: 1px; padding: 2px 5px; border: 2px solid var(--c-white);
+  box-shadow: 0 2px 5px rgba(0,0,0,.3); white-space: nowrap; border-radius: 2px;
+}
+
+/* ── Toast ───────────────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 1.4rem; right: 1.4rem; background: var(--c-ink); color: var(--c-paper);
+  font-family: var(--f-mono); font-size: .6rem; letter-spacing: 1px;
+  padding: .55rem .95rem; border-left: 3px solid var(--c-red);
+  z-index: 99999; transform: translateY(70px); opacity: 0; transition: all .25s;
+  max-width: 260px; border-radius: 0 var(--radius) var(--radius) 0;
+}
+.toast.is-visible { transform: translateY(0); opacity: 1; }
+.toast--ok  { border-left-color: var(--c-green); }
+.toast--err { border-left-color: var(--c-red); }
+
+/* ── Responsive ──────────────────────────────────────────────── */
+@media (max-width: 620px) {
+  .city-body { grid-template-columns: 1fr; grid-template-rows: 240px 1fr; }
+  .map-side { flex-direction: column-reverse; }
+  #city-map { flex: none; height: 180px; }
+  .detail-pane { height: auto; max-height: 260px; }
+  .form-grid, .comment-form__fields { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<nav class="nav" role="navigation" aria-label="Main navigation">
+  <button class="nav-logo" onclick="App.goHome()" aria-label="Go to home page">Run a <span>City</span></button>
+  <div class="nav-actions">
+    <button class="btn btn--ghost" id="theme-btn" onclick="Map.toggleTheme()" aria-label="Toggle map colour theme">🌙 Dark Map</button>
+    <button class="btn btn--ghost" onclick="UI.openRouteModal()" aria-label="Submit a new running route">+ Submit Route</button>
+    <button class="btn btn--red"   onclick="UI.openCityModal()"  aria-label="Add a new city">+ New City</button>
+  </div>
+</nav>
+
+<!-- ── Home page ──────────────────────────────────────────────── -->
+<main id="page-home" aria-label="Home">
+  <div class="hero" role="banner">
+    <div class="hero__grid" aria-hidden="true"></div>
+    <div class="hero__glow" aria-hidden="true"></div>
+    <div class="hero__inner">
+      <p class="hero__tag">Community Running Routes</p>
+      <h1 class="hero__h1">Run a<br><em>City.</em></h1>
+      <p class="hero__sub">Find great running routes wherever you travel. No account needed — just open it and run.</p>
+      <div class="hero__stats" aria-label="Site statistics">
+        <div><span class="stat__num" id="s-cities" aria-live="polite">—</span><span class="stat__lbl">Cities</span></div>
+        <div><span class="stat__num" id="s-routes" aria-live="polite">—</span><span class="stat__lbl">Routes</span></div>
+        <div><span class="stat__num" id="s-ratings" aria-live="polite">—</span><span class="stat__lbl">Ratings</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="search-bar" role="search">
+    <div class="search-bar__inner">
+      <label for="city-search" class="sr-only">Search cities</label>
+      <input class="search-bar__input" id="city-search"
+             placeholder="Search a city — e.g. Austin, Denver, Tokyo…"
+             oninput="App.filterCities()" aria-label="Search cities"/>
+      <button class="search-bar__go btn" onclick="App.filterCities()" aria-label="Search">Search</button>
+    </div>
+  </div>
+
+  <section class="cities-section" aria-label="Cities">
+    <h2 class="section-label">Cities</h2>
+    <div class="cities-grid" id="cities-grid" aria-live="polite">
+      <div class="skel skel--card" aria-hidden="true"></div>
+      <div class="skel skel--card" aria-hidden="true"></div>
+      <div class="skel skel--card" aria-hidden="true"></div>
+      <div class="skel skel--card" aria-hidden="true"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ── City page ──────────────────────────────────────────────── -->
+<section id="page-city" aria-label="City routes">
+  <div class="city-bar" role="toolbar" aria-label="City navigation">
+    <button class="city-bar__back btn" onclick="App.goHome()" aria-label="Back to cities">← Back</button>
+    <span class="city-bar__name" id="city-bar-name" aria-live="polite"></span>
+    <span class="city-bar__count" id="city-bar-count" aria-live="polite"></span>
+    <button class="btn btn--red" style="margin-left:1rem;font-size:.5rem" onclick="UI.openRouteModal()" aria-label="Add a route to this city">+ Add Route</button>
+  </div>
+  <div class="filter-bar" id="filter-bar" role="toolbar" aria-label="Route filters"></div>
+  <div class="city-body">
+    <div class="route-list" id="route-list" role="list" aria-label="Routes"></div>
+    <div class="map-side">
+      <div id="city-map" role="application" aria-label="Route map"></div>
+      <div class="detail-pane" id="detail-pane" aria-live="polite">
+        <div class="detail-empty">
+          <span class="detail-empty__icon" aria-hidden="true">🗺</span>
+          <span class="detail-empty__text">Select a route</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Submit route modal ─────────────────────────────────────── -->
+<div class="overlay" id="route-modal" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
+  <div class="modal">
+    <div class="modal__head">
+      <h2 class="modal__title" id="route-modal-title">Submit a Route</h2>
+      <button class="modal__close" onclick="UI.closeRouteModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal__body">
+      <div class="form-grid">
+        <div><label class="form-label" for="f-author">Your Name *</label><input class="form-input" id="f-author" placeholder="e.g. Sarah K." autocomplete="name"/></div>
+        <div><label class="form-label" for="f-city">City *</label><select class="form-select" id="f-city"></select></div>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label class="form-label" for="f-passphrase">Passphrase *</label>
+          <input class="form-input" id="f-passphrase" type="password" placeholder="To delete this route later…" autocomplete="new-password"/>
+          <p style="font-family:var(--f-mono);font-size:.48rem;color:var(--c-muted);margin-top:.2rem;letter-spacing:.5px">Remember this — it's how you delete the route</p>
+        </div>
+        <div></div>
+      </div>
+      <div class="form-grid">
+        <div><label class="form-label" for="f-name">Route Name *</label><input class="form-input" id="f-name" placeholder="e.g. Riverside Morning Loop"/></div>
+        <div>
+          <label class="form-label" for="f-dist">Distance (miles) *</label>
+          <select class="form-select" id="f-dist">
+            <option value="">Select…</option>
+            <option>2</option><option>3</option><option>4</option><option>5</option>
+            <option>6</option><option>7</option><option>8</option><option>10</option>
+            <option>12</option><option>15</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div><label class="form-label" for="f-diff">Difficulty</label><select class="form-select" id="f-diff"><option>Easy</option><option>Moderate</option><option>Hard</option></select></div>
+        <div><label class="form-label" for="f-surf">Surface</label><select class="form-select" id="f-surf"><option>Paved road</option><option>Sidewalk</option><option>Trail</option><option>Gravel</option><option>Mixed</option></select></div>
+      </div>
+      <div class="form-grid">
+        <div><label class="form-label" for="f-elev">Elevation Gain</label><input class="form-input" id="f-elev" placeholder="e.g. +350 ft"/></div>
+        <div></div>
+      </div>
+      <div class="form-row"><label class="form-label" for="f-desc">Description *</label><textarea class="form-textarea" id="f-desc" placeholder="What makes this route special? Landmarks, scenery, what to expect…"></textarea></div>
+      <div class="form-row"><label class="form-label" for="f-tip">Pro Tip</label><input class="form-input" id="f-tip" placeholder="Best time of day, parking, what to watch for…"/></div>
+      <div class="form-row">
+        <fieldset style="border:none;padding:0">
+          <legend class="form-label">Route Type</legend>
+          <div class="tag-picker" id="tag-picker">
+            <button class="tag-toggle" data-t="urban"  type="button">Urban</button>
+            <button class="tag-toggle" data-t="nature" type="button">Nature</button>
+            <button class="tag-toggle" data-t="trail"  type="button">Trail</button>
+            <button class="tag-toggle" data-t="views"  type="button">Views</button>
+            <button class="tag-toggle" data-t="flat"   type="button">Flat</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="form-row">
+        <p class="form-label" id="draw-label">Draw Your Route *</p>
+        <div class="draw-toolbar" role="toolbar" aria-labelledby="draw-label">
+          <span class="draw-toolbar__hint" id="draw-hint">Click Start then tap the map to trace your route</span>
+          <div class="draw-toolbar__btns">
+            <button class="draw-btn" id="draw-toggle-btn" onclick="Draw.toggle()" type="button" aria-pressed="false">▶ Start</button>
+            <button class="draw-btn" onclick="Draw.undo()"  type="button" aria-label="Undo last point">↩ Undo</button>
+            <button class="draw-btn" onclick="Draw.clear()" type="button" aria-label="Clear all points">✕ Clear</button>
+            <button class="draw-btn is-active" id="snap-btn" onclick="Draw.toggleSnap()" type="button" aria-pressed="true">⬡ Snap: ON</button>
+          </div>
+        </div>
+        <div id="draw-map" role="application" aria-label="Route drawing map"></div>
+        <p class="draw-count" id="draw-count" aria-live="polite">0 points placed</p>
+      </div>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn--ghost" onclick="UI.closeRouteModal()" type="button">Cancel</button>
+      <button class="btn btn--red" id="submit-route-btn" onclick="App.submitRoute()" type="button">Submit Route →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Add city modal ─────────────────────────────────────────── -->
+<div class="overlay" id="city-modal" role="dialog" aria-modal="true" aria-labelledby="city-modal-title">
+  <div class="modal modal--sm">
+    <div class="modal__head">
+      <h2 class="modal__title" id="city-modal-title">Add a City</h2>
+      <button class="modal__close" onclick="UI.closeCityModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal__body">
+      <div class="form-row"><label class="form-label" for="ac-name">City Name *</label><input class="form-input" id="ac-name" placeholder="e.g. Denver"/></div>
+      <div class="form-row"><label class="form-label" for="ac-state">State / Country *</label><input class="form-input" id="ac-state" placeholder="e.g. Colorado, USA"/></div>
+      <div class="form-row"><label class="form-label" for="ac-desc">Short Description</label><textarea class="form-textarea" id="ac-desc" style="height:52px" placeholder="What makes running here great?"></textarea></div>
+      <div class="form-row"><label class="form-label" for="ac-emoji">Emoji</label><input class="form-input" id="ac-emoji" placeholder="🏔 🌊 🌆 🌵 🌉" maxlength="4"/></div>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn--ghost" onclick="UI.closeCityModal()" type="button">Cancel</button>
+      <button class="btn btn--red" id="submit-city-btn" onclick="App.submitCity()" type="button">Add City →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ── Delete route modal ─────────────────────────────────────── -->
+<div class="overlay" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+  <div class="modal modal--sm">
+    <div class="modal__head" style="background:#0A5C28">
+      <h2 class="modal__title" id="delete-modal-title">Delete Route</h2>
+      <button class="modal__close" onclick="UI.closeDeleteModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal__body">
+      <p style="font-size:.85rem;color:var(--c-ink);margin-bottom:1rem;line-height:1.6">
+        Enter the passphrase you set when submitting <strong id="delete-route-name"></strong> to confirm deletion. This cannot be undone.
+      </p>
+      <div class="form-row">
+        <label class="form-label" for="delete-passphrase">Passphrase *</label>
+        <input class="form-input" id="delete-passphrase" type="password" placeholder="Enter your passphrase…" autocomplete="off"/>
+      </div>
+      <p id="delete-error" style="font-family:var(--f-mono);font-size:.54rem;color:var(--c-red);letter-spacing:1px;min-height:1rem"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn--ghost" onclick="UI.closeDeleteModal()" type="button">Cancel</button>
+      <button class="btn" id="confirm-delete-btn" onclick="App.confirmDelete()" type="button"
+              style="background:#0A5C28;color:var(--c-white)">Delete Route</button>
+    </div>
+  </div>
+</div>
+
+<!-- sr-only utility -->
+<style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style>
+
+<script>
+'use strict';
+
+// ── Config ──────────────────────────────────────────────────────
+const SUPA_URL = 'https://qignaspqjnulqmtwrlkw.supabase.co';
+const SUPA_KEY = 'sb_publishable_m6l0pWMBCFom3jknrCwYYQ_cKAB-Abk';
+const ROUTE_COLORS = ['#1DB954','#17963F','#0A7A3E','#2A9B6A','#0D5C2E','#1E5FD9','#2A7A8B'];
+const AVA_COLORS   = ['#1DB954','#1E5FD9','#17963F','#0A7A3E','#2A7A8B'];
+const TILE_URLS = {
+  dark:  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+};
+const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>';
+
+// ── Supabase client (thin fetch wrapper — no SDK dependency) ────
+const db = (() => {
+  const headers = () => ({
+    'Content-Type': 'application/json',
+    'apikey': SUPA_KEY,
+    'Authorization': `Bearer ${SUPA_KEY}`,
+  });
+
+  const handleResponse = async (res) => {
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    return data;
+  };
+
+  const from = (table) => {
+    const filters = [];
+    let cols = '*', orderCol = null, orderAsc = true, limitVal = null;
+
+    const api = {
+      select(c)                { cols = c; return api; },
+      eq(col, val)             { filters.push(`${col}=eq.${encodeURIComponent(val)}`); return api; },
+      order(col, { ascending = true } = {}) { orderCol = col; orderAsc = ascending; return api; },
+      limit(n)                 { limitVal = n; return api; },
+
+      async fetch() {
+        let url = `${SUPA_URL}/rest/v1/${table}?select=${cols}`;
+        if (filters.length) url += `&${filters.join('&')}`;
+        if (orderCol)       url += `&order=${orderCol}.${orderAsc ? 'asc' : 'desc'}`;
+        if (limitVal)       url += `&limit=${limitVal}`;
+        return handleResponse(await window.fetch(url, { headers: headers() }));
+      },
+
+      async insert(data) {
+        return handleResponse(await window.fetch(`${SUPA_URL}/rest/v1/${table}`, {
+          method: 'POST',
+          headers: { ...headers(), 'Prefer': 'return=representation' },
+          body: JSON.stringify(data),
+        }));
+      },
+
+      async delete() {
+        if (!filters.length) throw new Error('delete() requires at least one eq() filter');
+        // Supabase REST DELETE: filters go in query string, no body
+        const url = `${SUPA_URL}/rest/v1/${table}?${filters.join('&')}`;
+        const res = await window.fetch(url, {
+          method: 'DELETE',
+          headers: { ...headers(), 'Prefer': 'return=minimal' },
+        });
+        // 204 No Content = success; anything else is an error
+        if (res.status === 204) return true;
+        // Try to get error detail from body
+        const text = await res.text().catch(() => '');
+        let msg = `HTTP ${res.status}`;
+        try { msg = JSON.parse(text).message || msg; } catch { /* ignore */ }
+        throw new Error(msg);
+      },
+    };
+    return api;
+  };
+
+  return { from };
+})();
+
+// ── Toast ────────────────────────────────────────────────────────
+const Toast = (() => {
+  let timer = null;
+  const el = () => document.getElementById('toast');
+  return {
+    show(msg, type = '') {
+      const t = el();
+      t.textContent = msg;
+      t.className = `toast is-visible${type ? ` toast--${type}` : ''}`;
+      clearTimeout(timer);
+      timer = setTimeout(() => t.classList.remove('is-visible'), 3200);
+    },
+  };
+})();
+
+// ── DOM helpers ──────────────────────────────────────────────────
+const dom = {
+  get: (id) => document.getElementById(id),
+  val: (id) => (dom.get(id)?.value ?? '').trim(),
+  set: (id, html) => { const el = dom.get(id); if (el) el.textContent = html; },
+  html: (id, html) => { const el = dom.get(id); if (el) el.innerHTML = html; },
+  show: (id) => { const el = dom.get(id); if (el) el.style.display = ''; },
+  hide: (id) => { const el = dom.get(id); if (el) el.style.display = 'none'; },
+};
+
+// ── Utilities ────────────────────────────────────────────────────
+const randomColor = () => ROUTE_COLORS[Math.floor(Math.random() * ROUTE_COLORS.length)];
+
+function timeAgo(ts) {
+  const d = (Date.now() - new Date(ts)) / 1000;
+  if (d < 60)    return 'Just now';
+  if (d < 3600)  return `${Math.floor(d / 60)}m ago`;
+  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
+  return `${Math.floor(d / 86400)}d ago`;
+}
+
+function buildStarRow(score, cls) {
+  return [1,2,3,4,5].map(i =>
+    `<span class="${cls}${score >= i - 0.25 ? '' : ' is-off'}" aria-hidden="true">★</span>`
+  ).join('');
+}
+
+function buildTagChips(types) {
+  return (types || []).map(t => `<span class="tag tag--${t}">${t}</span>`).join('');
+}
+
+function geoToLatLngs(geometry) {
+  const geo = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
+  return geo.coordinates.map(([lng, lat]) => [lat, lng]);
+}
+
+// ── App state ────────────────────────────────────────────────────
+const state = {
+  allCities:       [],
+  cityRoutes:      [],
+  curCity:         null,
+  curRoute:        null,
+  distFilter:      'all',
+  typeFilter:      'all',
+  ratedRoutes:     {},
+  commentStar:     0,
+  pendingDeleteId: null,
+};
+
+// ── Map module ───────────────────────────────────────────────────
+const Map = (() => {
+  let cityMap    = null;
+  let tileLayer  = null;
+  let theme      = 'dark';
+  const polys    = {};
+  const markers  = {};
+
+  const addTile = (map) => {
+    tileLayer = L.tileLayer(TILE_URLS[theme], {
+      attribution: TILE_ATTR, subdomains: 'abcd', maxZoom: 19,
+    }).addTo(map);
+  };
+
+  return {
+    get map() { return cityMap; },
+
+    init(lat, lng, zoom) {
+      if (cityMap) { cityMap.remove(); cityMap = null; }
+      Object.keys(polys).forEach(k => delete polys[k]);
+      Object.keys(markers).forEach(k => delete markers[k]);
+      cityMap = L.map('city-map', { center: [lat, lng], zoom });
+      addTile(cityMap);
+    },
+
+    paint(routes, activeId) {
+      Object.values(polys).forEach(p => cityMap.removeLayer(p));
+      Object.values(markers).forEach(m => cityMap.removeLayer(m));
+
+      routes.forEach(r => {
+        if (!r.geometry) return;
+        const active   = r.id === activeId;
+        const latlngs  = geoToLatLngs(r.geometry);
+        const color    = r.color || '#1DB954';
+
+        const poly = L.polyline(latlngs, {
+          color, weight: active ? 5 : 2.5, opacity: active ? 1 : 0.5,
+          dashArray: active ? null : '5 4',
+        }).addTo(cityMap);
+        poly.on('click', () => App.pickRoute(r.id));
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="route-label" style="background:${color};opacity:${active ? 1 : .72}">${r.distance}mi</div>`,
+          iconAnchor: [0, 8],
+        });
+        const mk = L.marker(latlngs[0], { icon }).addTo(cityMap);
+        mk.on('click', () => App.pickRoute(r.id));
+
+        polys[r.id]   = poly;
+        markers[r.id] = mk;
+      });
+    },
+
+    fitRoute(geometry) {
+      if (!cityMap || !geometry) return;
+      cityMap.fitBounds(L.latLngBounds(geoToLatLngs(geometry)), { padding: [28, 28] });
+    },
+
+    toggleTheme() {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      const btn = dom.get('theme-btn');
+      if (btn) btn.textContent = theme === 'dark' ? '🌙 Dark Map' : '☀️ Light Map';
+
+      if (cityMap && tileLayer) {
+        cityMap.removeLayer(tileLayer);
+        addTile(cityMap);
+        App.repaintMap();
+      }
+      Draw.swapTile(theme);
+    },
+  };
+})();
+
+// ── Draw module ──────────────────────────────────────────────────
+const Draw = (() => {
+  let map      = null;
+  let poly     = null;
+  let pts      = [];
+  let active   = false;
+  let snapping = true;
+
+  const countEl  = () => dom.get('draw-count');
+  const hintEl   = () => dom.get('draw-hint');
+  const toggleEl = () => dom.get('draw-toggle-btn');
+  const snapEl   = () => dom.get('snap-btn');
+
+  const updateCount = () => {
+    const el = countEl();
+    if (el) el.textContent = `${pts.length} point${pts.length !== 1 ? 's' : ''} placed`;
+  };
+
+  const addPoints = (newPts) => {
+    const start = (pts.length > 0 && newPts.length > 1) ? 1 : 0;
+    for (let i = start; i < newPts.length; i++) {
+      pts.push(newPts[i]);
+      L.circleMarker(newPts[i], { radius: 3, fillColor: '#1DB954', color: '#fff', weight: 1, fillOpacity: 1 }).addTo(map);
+    }
+    poly.setLatLngs(pts);
+    updateCount();
+  };
+
+  const snapToRoad = async (from, to) => {
+    const coords = `${from[1]},${from[0]};${to[1]},${to[0]}`;
+    const url    = `https://router.project-osrm.org/route/v1/foot/${coords}?overview=full&geometries=geojson&steps=false`;
+    const hint   = hintEl();
+    if (hint) hint.textContent = 'Snapping to road…';
+    try {
+      const res  = await window.fetch(url);
+      const data = await res.json();
+      if (hint) hint.textContent = 'Snap ON — click to keep tracing';
+      if (data.code === 'Ok' && data.routes?.[0]) {
+        return data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      }
+    } catch {
+      if (hint) hint.textContent = 'Snap ON — click to keep tracing';
+      Toast.show('Snap unavailable — placed straight line', 'ok');
+    }
+    return [from, to];
+  };
+
+  return {
+    get points() { return pts; },
+
+    init(lat, lng, zoom) {
+      if (map) { map.remove(); map = null; }
+      pts = []; active = false;
+      updateCount();
+      const toggleBtn = toggleEl();
+      if (toggleBtn) { toggleBtn.textContent = '▶ Start'; toggleBtn.classList.remove('is-active'); toggleBtn.setAttribute('aria-pressed','false'); }
+      const hint = hintEl();
+      if (hint) hint.textContent = 'Click Start then tap the map to trace your route';
+
+      map  = L.map('draw-map', { center: [lat, lng], zoom });
+      L.tileLayer(TILE_URLS[Map.map ? (dom.get('theme-btn')?.textContent.includes('🌙') ? 'dark' : 'light') : 'dark'], {
+        attribution: TILE_ATTR, subdomains: 'abcd', maxZoom: 19,
+      }).addTo(map);
+      poly = L.polyline([], { color: '#1DB954', weight: 3 }).addTo(map);
+
+      map.on('click', async (e) => {
+        if (!active) return;
+        const clicked = [e.latlng.lat, e.latlng.lng];
+        if (snapping && pts.length > 0) {
+          const snapped = await snapToRoad(pts[pts.length - 1], clicked);
+          addPoints(snapped);
+        } else {
+          addPoints([clicked]);
+        }
+      });
+    },
+
+    toggle() {
+      active = !active;
+      const btn  = toggleEl();
+      const hint = hintEl();
+      if (btn) {
+        btn.textContent = active ? '■ Stop' : '▶ Start';
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+      if (hint) hint.textContent = active ? 'Tap the map to add waypoints. Click Stop when done.' : 'Drawing paused. Click Start to continue.';
+    },
+
+    undo() {
+      if (!pts.length) return;
+      pts.pop();
+      poly.setLatLngs(pts);
+      updateCount();
+    },
+
+    clear() {
+      pts = [];
+      if (poly) poly.setLatLngs([]);
+      if (map)  map.eachLayer(l => { if (l instanceof L.CircleMarker) map.removeLayer(l); });
+      updateCount();
+      const hint = hintEl();
+      if (hint) hint.textContent = snapping ? 'Snap ON — click to start tracing' : 'Click Start then tap the map to trace your route';
+    },
+
+    toggleSnap() {
+      snapping = !snapping;
+      const btn  = snapEl();
+      const hint = hintEl();
+      if (btn) {
+        btn.textContent = `⬡ Snap: ${snapping ? 'ON' : 'OFF'}`;
+        btn.classList.toggle('is-active', snapping);
+        btn.setAttribute('aria-pressed', String(snapping));
+      }
+      if (hint) hint.textContent = snapping ? 'Snap ON — clicks follow roads/paths automatically' : 'Snap OFF — clicks place raw waypoints';
+    },
+
+    swapTile(theme) {
+      if (!map) return;
+      map.eachLayer(l => { if (l instanceof L.TileLayer) map.removeLayer(l); });
+      L.tileLayer(TILE_URLS[theme], { attribution: TILE_ATTR, subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    },
+
+    getGeoJSON() {
+      return { type: 'LineString', coordinates: pts.map(([lat, lng]) => [lng, lat]) };
+    },
+
+    reset() {
+      Draw.clear();
+      active = false;
+      const btn = toggleEl();
+      if (btn) { btn.textContent = '▶ Start'; btn.classList.remove('is-active'); btn.setAttribute('aria-pressed','false'); }
+    },
+  };
+})();
+
+// ── Render helpers ───────────────────────────────────────────────
+const Render = {
+  loadingMsg: (text = 'Loading…') =>
+    `<div class="loading-msg"><span class="spinner" aria-hidden="true"></span>${text}</div>`,
+
+  emptyMsg: (text) =>
+    `<div class="loading-msg">${text}</div>`,
+
+  cityCard(city, routeCount, avgRating) {
+    const card = document.createElement('button');
+    card.className = 'city-card';
+    card.setAttribute('aria-label', `Open ${city.name}, ${city.state}`);
+    card.addEventListener('click', () => App.openCity(city.id));
+
+    const name  = document.createElement('div'); name.className = 'city-card__name';  name.textContent = `${city.emoji} ${city.name}`;
+    const state = document.createElement('div'); state.className = 'city-card__state'; state.textContent = city.state;
+    const meta  = document.createElement('div'); meta.className = 'city-card__meta';
+    const strong = document.createElement('strong'); strong.textContent = routeCount;
+    meta.appendChild(strong);
+    meta.append(` route${routeCount !== 1 ? 's' : ''}`);
+    card.append(name, state, meta);
+
+    if (avgRating > 0) {
+      const stars = document.createElement('div'); stars.className = 'city-card__stars';
+      stars.setAttribute('aria-label', `Average rating ${avgRating.toFixed(1)} out of 5`);
+      stars.innerHTML = buildStarRow(avgRating, 'mstar');
+      const avg = document.createElement('span'); avg.className = 'city-card__avg'; avg.textContent = avgRating.toFixed(1);
+      stars.appendChild(avg);
+      card.appendChild(stars);
+    }
+    return card;
+  },
+
+  addCityTile() {
+    const tile = document.createElement('button');
+    tile.className = 'add-city-tile';
+    tile.setAttribute('aria-label', 'Add a new city');
+    tile.addEventListener('click', UI.openCityModal);
+    tile.innerHTML = '<div class="add-city-tile__plus" aria-hidden="true">+</div><span class="add-city-tile__lbl">Add a City</span>';
+    return tile;
+  },
+
+  routeRow(r, isActive) {
+    const av = parseFloat(r.avg_rating) || 0;
+    const nr = parseInt(r.rating_count) || 0;
+    const nc = parseInt(r.comment_count) || 0;
+
+    const row = document.createElement('div');
+    row.className = `route-row${isActive ? ' is-active' : ''}`;
+    row.setAttribute('role', 'listitem');
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('aria-label', `${r.name}, ${r.distance} miles`);
+    row.addEventListener('click', () => App.pickRoute(r.id));
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') App.pickRoute(r.id); });
+
+    const top = document.createElement('div'); top.className = 'route-row__top';
+    const nameEl = document.createElement('div'); nameEl.className = 'route-row__name'; nameEl.textContent = r.name;
+    const dist = document.createElement('div'); dist.className = 'route-row__dist'; dist.textContent = `${r.distance}mi`;
+    top.append(nameEl, dist);
+
+    const snip = document.createElement('div'); snip.className = 'route-row__snip';
+    snip.textContent = (r.description || '').substring(0, 65) + '…';
+
+    const bottom = document.createElement('div'); bottom.className = 'route-row__bottom';
+    bottom.innerHTML = buildTagChips(r.types);
+    const meta1 = document.createElement('span'); meta1.className = 'route-row__meta'; meta1.textContent = `⛰ ${r.elevation || '—'}`;
+    const meta2 = document.createElement('span'); meta2.className = 'route-row__meta'; meta2.textContent = `💬 ${nc}`;
+    bottom.append(meta1, meta2);
+
+    const starDiv = document.createElement('div'); starDiv.className = 'route-row__stars'; starDiv.style.marginLeft = 'auto';
+    if (nr > 0) {
+      starDiv.setAttribute('aria-label', `${av.toFixed(1)} out of 5 stars`);
+      starDiv.innerHTML = buildStarRow(av, 'route-row__star') + `<span class="route-row__avg">${av.toFixed(1)}</span>`;
+    } else {
+      const nr2 = document.createElement('span'); nr2.className = 'route-row__no-rating'; nr2.textContent = 'No ratings'; starDiv.appendChild(nr2);
+    }
+    bottom.appendChild(starDiv);
+
+    const by = document.createElement('div'); by.className = 'route-row__by'; by.textContent = `by ${r.author || 'Anonymous'}`;
+
+    row.append(top, snip, bottom, by);
+    return row;
+  },
+
+  detailPane(r) {
+    const av = parseFloat(r.avg_rating) || 0;
+    const nr = parseInt(r.rating_count) || 0;
+    const alreadyRated = !!state.ratedRoutes[r.id];
+
+    const wrap = document.createElement('div'); wrap.className = 'detail-inner';
+
+    // Header
+    const head = document.createElement('div'); head.className = 'detail-head';
+    const title = document.createElement('h3'); title.className = 'detail-title'; title.textContent = r.name;
+    const tags = document.createElement('div'); tags.className = 'detail-tags'; tags.innerHTML = buildTagChips(r.types);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn btn--ghost';
+    delBtn.textContent = '🗑';
+    delBtn.style.cssText = 'font-size:.7rem;padding:3px 7px;margin-left:auto;flex-shrink:0;border-color:var(--c-border)';
+    delBtn.setAttribute('aria-label', `Delete route ${r.name}`);
+    delBtn.setAttribute('title', 'Delete this route');
+    delBtn.addEventListener('click', () => UI.openDeleteModal(r.id, r.name));
+
+    head.append(title, tags, delBtn);
+
+    // Stats
+    const stats = document.createElement('div'); stats.className = 'detail-stats';
+    [
+      [r.distance, 'Miles'],
+      [r.elevation || '—', 'Elevation'],
+      [r.difficulty, 'Difficulty'],
+      [r.surface, 'Surface'],
+    ].forEach(([val, lbl]) => {
+      const s = document.createElement('div');
+      s.innerHTML = `<span class="detail-stat__val">${val}</span><span class="detail-stat__lbl">${lbl}</span>`;
+      stats.appendChild(s);
+    });
+
+    const by = document.createElement('p'); by.className = 'detail-by';
+    by.innerHTML = `Submitted by <span>${r.author || 'Anonymous'}</span>`;
+
+    const desc = document.createElement('p'); desc.className = 'detail-desc'; desc.textContent = r.description || '';
+
+    wrap.append(head, stats, by, desc);
+
+    if (r.tip) {
+      const tip = document.createElement('div'); tip.className = 'detail-tip';
+      const lbl = document.createElement('strong'); lbl.className = 'detail-tip__label'; lbl.textContent = '💡 Pro Tip';
+      const txt = document.createTextNode(r.tip);
+      tip.append(lbl, txt);
+      wrap.appendChild(tip);
+    }
+
+    // Rating section
+    const ratSec = document.createElement('div'); ratSec.className = 'rating-section';
+    const ratTitle = document.createElement('p'); ratTitle.className = 'rating-section__title'; ratTitle.textContent = 'Rate This Route';
+    ratSec.appendChild(ratTitle);
+
+    if (alreadyRated) {
+      const thanks = document.createElement('p'); thanks.className = 'rating-thanks'; thanks.textContent = '✓ Thanks for rating this route!';
+      ratSec.appendChild(thanks);
+    } else {
+      const bigStars = document.createElement('div'); bigStars.className = 'big-stars'; bigStars.setAttribute('role', 'group'); bigStars.setAttribute('aria-label', 'Rate this route');
+      [1,2,3,4,5].forEach(i => {
+        const s = document.createElement('span');
+        s.className = 'big-star'; s.textContent = '★'; s.dataset.n = i;
+        s.setAttribute('role', 'button'); s.setAttribute('tabindex', '0');
+        s.setAttribute('aria-label', `Rate ${i} star${i > 1 ? 's' : ''}`);
+        s.addEventListener('mouseenter', () => bigStars.querySelectorAll('.big-star').forEach((x, j) => x.classList.toggle('is-lit', j < i)));
+        s.addEventListener('mouseleave', () => bigStars.querySelectorAll('.big-star').forEach(x => x.classList.remove('is-lit')));
+        s.addEventListener('click',      () => App.rateRoute(i, r.id));
+        s.addEventListener('keydown',    (e) => { if (e.key === 'Enter' || e.key === ' ') App.rateRoute(i, r.id); });
+        bigStars.appendChild(s);
+      });
+      const hint = document.createElement('p'); hint.className = 'rating-hint'; hint.textContent = 'Tap a star to rate';
+      ratSec.append(bigStars, hint);
+    }
+
+    if (nr > 0) {
+      const avgRow = document.createElement('div'); avgRow.className = 'rating-avg';
+      avgRow.setAttribute('aria-label', `Average rating ${av.toFixed(1)} out of 5 from ${nr} ratings`);
+      avgRow.innerHTML = `<span class="rating-avg__num">${av.toFixed(1)}</span><div class="rating-avg__stars">${buildStarRow(av, 'rating-avg__star')}</div><span class="rating-avg__count">${nr} rating${nr !== 1 ? 's' : ''}</span>`;
+      ratSec.appendChild(avgRow);
+    }
+    wrap.appendChild(ratSec);
+
+    // Comments section placeholder — filled async
+    const comSec = document.createElement('div'); comSec.className = 'comments-section'; comSec.id = `comsec-${r.id}`;
+    const comHead = document.createElement('p'); comHead.className = 'comments-section__head';
+    comHead.innerHTML = 'Comments <span id="com-count" aria-live="polite"></span>';
+    const comList = document.createElement('div'); comList.id = 'com-list';
+    comList.innerHTML = Render.loadingMsg();
+
+    // Comment form
+    const form = Render.commentForm(r.id);
+
+    comSec.append(comHead, comList, form);
+    wrap.appendChild(comSec);
+    return wrap;
+  },
+
+  commentEntry(c, idx) {
+    const color = AVA_COLORS[idx % AVA_COLORS.length];
+    const entry = document.createElement('div');
+    entry.className = `comment${c.own ? ' is-own' : ''}`;
+
+    const ava = document.createElement('div'); ava.className = 'comment__avatar';
+    ava.style.background = color; ava.textContent = (c.author || '?').charAt(0).toUpperCase();
+    ava.setAttribute('aria-hidden', 'true');
+
+    const body = document.createElement('div');
+    const user = document.createElement('p'); user.className = 'comment__user'; user.textContent = c.author || 'Anonymous';
+
+    if (c.stars) {
+      const starRow = document.createElement('div'); starRow.className = 'comment__stars';
+      starRow.setAttribute('aria-label', `${c.stars} out of 5 stars`);
+      starRow.innerHTML = [1,2,3,4,5].map(s => `<span class="comment__star${c.stars >= s ? '' : ' is-off'}" aria-hidden="true">★</span>`).join('');
+      body.appendChild(starRow);
+    }
+
+    const text = document.createElement('p'); text.className = 'comment__body'; text.textContent = c.body;
+    const time = document.createElement('p'); time.className = 'comment__time'; time.textContent = timeAgo(c.created_at);
+
+    body.prepend(user);
+    body.append(text, time);
+    entry.append(ava, body);
+    return entry;
+  },
+
+  commentForm(routeId) {
+    const form = document.createElement('div'); form.className = 'comment-form';
+    const lbl  = document.createElement('p');  lbl.className = 'comment-form__label'; lbl.textContent = 'Leave a Comment';
+
+    const fields = document.createElement('div'); fields.className = 'comment-form__fields';
+
+    const nameInput = document.createElement('input');
+    nameInput.className = 'comment-form__input'; nameInput.id = 'c-name';
+    nameInput.placeholder = 'Your name (no account needed)'; nameInput.autocomplete = 'name';
+    nameInput.setAttribute('aria-label', 'Your name');
+
+    const textInput = document.createElement('input');
+    textInput.className = 'comment-form__input comment-form__input--wide'; textInput.id = 'c-text';
+    textInput.placeholder = 'How was this route?';
+    textInput.setAttribute('aria-label', 'Comment text');
+    textInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') App.postComment(routeId); });
+
+    fields.append(nameInput, textInput);
+
+    const bottom = document.createElement('div'); bottom.className = 'comment-form__bottom';
+
+    const starRow = document.createElement('div'); starRow.className = 'comment-form__star-row';
+    starRow.setAttribute('role', 'group'); starRow.setAttribute('aria-label', 'Optional rating');
+    const starLbl = document.createElement('span'); starLbl.className = 'comment-form__star-lbl'; starLbl.textContent = 'Rating:';
+    const starVal = document.createElement('span'); starVal.className = 'comment-form__star-val'; starVal.id = 'c-star-val'; starVal.textContent = 'optional';
+    starRow.appendChild(starLbl);
+    [1,2,3,4,5].forEach(i => {
+      const s = document.createElement('span');
+      s.className = 'comment-form__star'; s.id = `csp-${i}`; s.textContent = '★';
+      s.setAttribute('role', 'button'); s.setAttribute('tabindex', '0');
+      s.setAttribute('aria-label', `Rate ${i} star${i > 1 ? 's' : ''}`);
+      s.addEventListener('mouseenter', () => {
+        document.querySelectorAll('.comment-form__star').forEach((x, j) => x.classList.toggle('is-lit', j < i));
+        const v = document.getElementById('c-star-val'); if (v) v.textContent = `${i}/5`;
+      });
+      s.addEventListener('mouseleave', () => {
+        document.querySelectorAll('.comment-form__star').forEach((x, j) => x.classList.toggle('is-lit', j < state.commentStar));
+        const v = document.getElementById('c-star-val'); if (v) v.textContent = state.commentStar ? `${state.commentStar}/5` : 'optional';
+      });
+      s.addEventListener('click', () => {
+        state.commentStar = i;
+        document.querySelectorAll('.comment-form__star').forEach((x, j) => x.classList.toggle('is-lit', j < i));
+        const v = document.getElementById('c-star-val'); if (v) v.textContent = `${i}/5`;
+      });
+      s.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') s.click(); });
+      starRow.appendChild(s);
+    });
+    starRow.appendChild(starVal);
+
+    const postBtn = document.createElement('button');
+    postBtn.className = 'btn btn--ink'; postBtn.id = 'post-btn';
+    postBtn.textContent = 'Post →'; postBtn.type = 'button';
+    postBtn.addEventListener('click', () => App.postComment(routeId));
+
+    bottom.append(starRow, postBtn);
+    form.append(lbl, fields, bottom);
+    return form;
+  },
+};
+
+// ── UI module (modal open/close) ─────────────────────────────────
+const UI = {
+  openRouteModal() {
+    const sel = dom.get('f-city');
+    if (sel) {
+      sel.innerHTML = state.allCities
+        .map(c => `<option value="${c.id}"${state.curCity?.id === c.id ? ' selected' : ''}>${c.name}, ${c.state}</option>`)
+        .join('');
+    }
+    dom.get('route-modal')?.classList.add('is-open');
+    setTimeout(() => {
+      const c = state.curCity ?? state.allCities[0];
+      if (c) Draw.init(c.lat, c.lng, c.zoom ?? 13);
+      const fc = dom.get('f-city');
+      if (fc) fc.addEventListener('change', function() {
+        const city = state.allCities.find(x => x.id === this.value);
+        if (city) Draw.init(city.lat, city.lng, city.zoom ?? 13);
+      });
+    }, 150);
+  },
+
+  closeRouteModal() {
+    dom.get('route-modal')?.classList.remove('is-open');
+    App.resetRouteForm();
+  },
+
+  openCityModal()  { dom.get('city-modal')?.classList.add('is-open'); },
+  closeCityModal() {
+    dom.get('city-modal')?.classList.remove('is-open');
+    ['ac-name','ac-state','ac-desc','ac-emoji'].forEach(id => { const e = dom.get(id); if (e) e.value = ''; });
+    const btn = dom.get('submit-city-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Add City →'; }
+  },
+
+  openDeleteModal(routeId, routeName) {
+    state.pendingDeleteId = routeId;
+    const nameEl = dom.get('delete-route-name');
+    if (nameEl) nameEl.textContent = `"${routeName}"`;
+    const passEl = dom.get('delete-passphrase');
+    if (passEl) { passEl.value = ''; passEl.focus(); }
+    const errEl = dom.get('delete-error');
+    if (errEl) errEl.textContent = '';
+    const btn = dom.get('confirm-delete-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Delete Route'; }
+    dom.get('delete-modal')?.classList.add('is-open');
+  },
+
+  closeDeleteModal() {
+    dom.get('delete-modal')?.classList.remove('is-open');
+    state.pendingDeleteId = null;
+    const passEl = dom.get('delete-passphrase');
+    if (passEl) passEl.value = '';
+  },
+};
+
+// ── App module (data + orchestration) ────────────────────────────
+const App = {
+  // ── Home ──────────────────────────────────────────────────────
+  async loadHome() {
+    try {
+      const [cities, routes, ratings] = await Promise.all([
+        db.from('cities').select('*').order('name').fetch(),
+        db.from('routes').select('id').fetch(),
+        db.from('ratings').select('id').fetch(),
+      ]);
+      state.allCities = cities;
+      dom.set('s-cities',  cities.length);
+      dom.set('s-routes',  routes.length);
+      dom.set('s-ratings', ratings.length);
+      App.renderCities();
+    } catch (err) {
+      Toast.show('Could not load data — check your connection', 'err');
+      console.error('loadHome:', err);
+    }
+  },
+
+  async renderCities() {
+    const q    = dom.val('city-search').toLowerCase();
+    const list = state.allCities.filter(c =>
+      c.name.toLowerCase().includes(q) || c.state.toLowerCase().includes(q)
+    );
+    const grid = dom.get('cities-grid');
+    if (!grid) return;
+
+    if (!list.length) {
+      grid.textContent = '';
+      const msg = document.createElement('p');
+      msg.className = 'loading-msg'; msg.textContent = 'No cities match your search.';
+      grid.appendChild(msg);
+      return;
+    }
+
+    try {
+      const routeData = await db.from('routes_full').select('city_id,avg_rating,rating_count').fetch();
+      const cityStats = {};
+      routeData.forEach(r => {
+        if (!cityStats[r.city_id]) cityStats[r.city_id] = { count: 0, ratingSum: 0, ratingN: 0 };
+        cityStats[r.city_id].count++;
+        if (r.avg_rating > 0) {
+          cityStats[r.city_id].ratingSum += parseFloat(r.avg_rating);
+          cityStats[r.city_id].ratingN++;
+        }
+      });
+
+      grid.textContent = '';
+      list.forEach(city => {
+        const st  = cityStats[city.id] ?? { count: 0, ratingSum: 0, ratingN: 0 };
+        const avg = st.ratingN > 0 ? st.ratingSum / st.ratingN : 0;
+        grid.appendChild(Render.cityCard(city, st.count, avg));
+      });
+      grid.appendChild(Render.addCityTile());
+    } catch (err) {
+      Toast.show('Could not load city stats', 'err');
+      console.error('renderCities:', err);
+    }
+  },
+
+  filterCities() { App.renderCities(); },
+
+  goHome() {
+    dom.get('page-home').style.display = '';
+    dom.get('page-city').classList.remove('visible');
+    state.curCity = null; state.curRoute = null; state.cityRoutes = [];
+    App.loadHome();
+  },
+
+  // ── City page ─────────────────────────────────────────────────
+  async openCity(id) {
+    state.curCity  = state.allCities.find(c => c.id === id);
+    if (!state.curCity) return;
+    state.curRoute = null; state.distFilter = 'all'; state.typeFilter = 'all'; state.cityRoutes = [];
+
+    dom.get('page-home').style.display = 'none';
+    dom.get('page-city').classList.add('visible');
+    dom.set('city-bar-name', `${state.curCity.emoji} ${state.curCity.name}`);
+    dom.html('route-list',  Render.loadingMsg('Loading routes…'));
+    dom.html('filter-bar',  '');
+    dom.html('detail-pane', '<div class="detail-empty"><span class="detail-empty__icon" aria-hidden="true">🗺</span><span class="detail-empty__text">Select a route</span></div>');
+
+    try {
+      state.cityRoutes = await db.from('routes_full').select('*').eq('city_id', id).order('distance').fetch();
+    } catch (err) {
+      Toast.show('Could not load routes', 'err');
+      console.error('openCity:', err);
+      return;
+    }
+
+    App.buildFilters();
+    App.buildRouteList();
+
+    setTimeout(() => {
+      Map.init(state.curCity.lat, state.curCity.lng, state.curCity.zoom);
+      App.repaintMap();
+    }, 60);
+  },
+
+  filteredRoutes() {
+    return state.cityRoutes.filter(r => {
+      const d = state.distFilter === 'all' || r.distance == state.distFilter;
+      const t = state.typeFilter === 'all' || (r.types?.includes(state.typeFilter));
+      return d && t;
+    });
+  },
+
+  buildFilters() {
+    const dists = [...new Set(state.cityRoutes.map(r => r.distance))].sort((a, b) => a - b);
+    const bar   = dom.get('filter-bar');
+    if (!bar) return;
+    bar.textContent = '';
+
+    const sep1 = document.createElement('span'); sep1.className = 'filter-bar__sep'; sep1.textContent = 'Dist';
+    bar.appendChild(sep1);
+
+    ['all', ...dists].forEach(d => {
+      const btn = document.createElement('button');
+      btn.className = `filter-pill${state.distFilter == d ? ' is-active' : ''}`;
+      btn.textContent = d === 'all' ? 'All' : `${d}mi`;
+      btn.setAttribute('aria-pressed', String(state.distFilter == d));
+      btn.addEventListener('click', () => App.setDistFilter(d));
+      bar.appendChild(btn);
+    });
+
+    const div = document.createElement('div'); div.className = 'filter-bar__div'; bar.appendChild(div);
+    const sep2 = document.createElement('span'); sep2.className = 'filter-bar__sep'; sep2.textContent = 'Type';
+    bar.appendChild(sep2);
+
+    ['all','urban','nature','trail','views','flat'].forEach(t => {
+      const btn = document.createElement('button');
+      btn.className = `filter-pill${state.typeFilter === t ? ' is-active' : ''}`;
+      btn.textContent = t === 'all' ? 'All' : t.charAt(0).toUpperCase() + t.slice(1);
+      btn.setAttribute('aria-pressed', String(state.typeFilter === t));
+      btn.addEventListener('click', () => App.setTypeFilter(t));
+      bar.appendChild(btn);
+    });
+  },
+
+  setDistFilter(v) { state.distFilter = v; App.buildFilters(); App.buildRouteList(); App.repaintMap(); },
+  setTypeFilter(v) { state.typeFilter = v; App.buildFilters(); App.buildRouteList(); App.repaintMap(); },
+
+  buildRouteList() {
+    const routes = App.filteredRoutes();
+    dom.set('city-bar-count', `${routes.length} / ${state.cityRoutes.length} routes`);
+    const list = dom.get('route-list');
+    if (!list) return;
+    list.textContent = '';
+    if (!routes.length) {
+      list.innerHTML = Render.emptyMsg('No routes match these filters');
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    routes.forEach(r => frag.appendChild(Render.routeRow(r, state.curRoute?.id === r.id)));
+    list.appendChild(frag);
+  },
+
+  repaintMap() {
+    Map.paint(App.filteredRoutes(), state.curRoute?.id);
+  },
+
+  pickRoute(id) {
+    state.curRoute  = state.cityRoutes.find(r => r.id === id);
+    state.commentStar = 0;
+    if (!state.curRoute) return;
+    App.buildRouteList();
+    App.repaintMap();
+    Map.fitRoute(state.curRoute.geometry);
+    const pane = dom.get('detail-pane');
+    if (pane) { pane.textContent = ''; pane.appendChild(Render.detailPane(state.curRoute)); pane.scrollTop = 0; }
+    App.loadComments(id);
+  },
+
+  // ── Comments ───────────────────────────────────────────────────
+  async loadComments(routeId) {
+    try {
+      const comments = await db.from('comments').select('*').eq('route_id', routeId).order('created_at', { ascending: false }).fetch();
+      const list  = dom.get('com-list');
+      const count = dom.get('com-count');
+      if (!list) return;
+      if (count) count.textContent = `(${comments.length})`;
+      list.textContent = '';
+      if (!comments.length) {
+        list.innerHTML = Render.emptyMsg('No comments yet — be the first!');
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      comments.forEach((c, i) => frag.appendChild(Render.commentEntry(c, i)));
+      list.appendChild(frag);
+    } catch (err) {
+      const list = dom.get('com-list');
+      if (list) list.innerHTML = Render.emptyMsg('Could not load comments');
+      console.error('loadComments:', err);
+    }
+  },
+
+  async postComment(routeId) {
+    const name = dom.val('c-name');
+    const text = dom.val('c-text');
+    const btn  = dom.get('post-btn');
+    if (!name) { Toast.show('Please enter your name', 'err'); dom.get('c-name')?.focus(); return; }
+    if (!text) { Toast.show('Please write something', 'err'); dom.get('c-text')?.focus(); return; }
+    if (btn)  { btn.disabled = true; btn.textContent = 'Posting…'; }
+
+    const payload = { route_id: routeId, author: name, body: text, ...(state.commentStar ? { stars: state.commentStar } : {}) };
+
+    try {
+      await db.from('comments').insert(payload);
+      if (btn)  { btn.disabled = false; btn.textContent = 'Post →'; }
+      const nameEl = dom.get('c-name'); if (nameEl) nameEl.value = '';
+      const textEl = dom.get('c-text'); if (textEl) textEl.value = '';
+      state.commentStar = 0;
+      Toast.show('Comment posted!', 'ok');
+      App.loadComments(routeId);
+      dom.get('detail-pane').scrollTop = 99999;
+      // Refresh route stats
+      const fresh = await db.from('routes_full').select('*').eq('id', routeId).fetch();
+      if (fresh?.[0]) {
+        const idx = state.cityRoutes.findIndex(r => r.id === routeId);
+        if (idx >= 0) state.cityRoutes[idx] = fresh[0];
+        App.buildRouteList();
+      }
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Post →'; }
+      Toast.show('Could not post comment — try again', 'err');
+      console.error('postComment:', err);
+    }
+  },
+
+  // ── Ratings ────────────────────────────────────────────────────
+  async rateRoute(stars, routeId) {
+    if (state.ratedRoutes[routeId]) return;
+    state.ratedRoutes[routeId] = true;
+
+    // Optimistic update
+    const r = state.cityRoutes.find(x => x.id === routeId);
+    if (r) {
+      const prevTotal  = parseFloat(r.avg_rating || 0) * parseInt(r.rating_count || 0);
+      r.rating_count   = (parseInt(r.rating_count) || 0) + 1;
+      r.avg_rating     = ((prevTotal + stars) / r.rating_count).toFixed(2);
+    }
+    if (state.curRoute?.id === routeId) {
+      state.curRoute = r;
+      const pane = dom.get('detail-pane');
+      if (pane) { pane.textContent = ''; pane.appendChild(Render.detailPane(state.curRoute)); App.loadComments(routeId); }
+    }
+    App.buildRouteList();
+
+    try {
+      await db.from('ratings').insert({ route_id: routeId, stars, author: 'Anonymous' });
+      Toast.show(`Rated ${stars}/5 ★`, 'ok');
+      const fresh = await db.from('routes_full').select('*').eq('id', routeId).fetch();
+      if (fresh?.[0]) {
+        const idx = state.cityRoutes.findIndex(x => x.id === routeId);
+        if (idx >= 0) { state.cityRoutes[idx] = fresh[0]; state.curRoute = fresh[0]; }
+        App.buildRouteList();
+        if (state.curRoute?.id === routeId) {
+          const pane = dom.get('detail-pane');
+          if (pane) { pane.textContent = ''; pane.appendChild(Render.detailPane(fresh[0])); App.loadComments(routeId); }
+        }
+      }
+    } catch (err) {
+      Toast.show('Could not save rating', 'err');
+      console.error('rateRoute:', err);
+    }
+  },
+
+  // ── Submit route ───────────────────────────────────────────────
+  resetRouteForm() {
+    ['f-author','f-passphrase','f-name','f-elev','f-tip','f-desc'].forEach(id => { const e = dom.get(id); if (e) e.value = ''; });
+    const dist = dom.get('f-dist'); if (dist) dist.value = '';
+    document.querySelectorAll('.tag-toggle').forEach(b => b.classList.remove('is-on'));
+    Draw.reset();
+    const btn = dom.get('submit-route-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Submit Route →'; }
+  },
+
+  async submitRoute() {
+    const author     = dom.val('f-author');
+    const passphrase = dom.val('f-passphrase');
+    const cityId     = dom.val('f-city');
+    const name       = dom.val('f-name');
+    const dist       = dom.val('f-dist');
+    const desc       = dom.val('f-desc');
+
+    if (!author)     { Toast.show('Please enter your name', 'err');        dom.get('f-author')?.focus();     return; }
+    if (!passphrase) { Toast.show('Please set a passphrase', 'err');       dom.get('f-passphrase')?.focus(); return; }
+    if (!name)       { Toast.show('Please enter a route name', 'err');     dom.get('f-name')?.focus();       return; }
+    if (!dist)       { Toast.show('Please select a distance', 'err');      dom.get('f-dist')?.focus();       return; }
+    if (!desc)       { Toast.show('Please add a description', 'err');      dom.get('f-desc')?.focus();       return; }
+    if (Draw.points.length < 2) { Toast.show('Please draw at least 2 points on the map', 'err'); return; }
+
+    const tags = [...document.querySelectorAll('.tag-toggle.is-on')].map(b => b.dataset.t);
+    const payload = {
+      city_id:     cityId,
+      author,
+      passphrase,
+      name,
+      distance:    parseFloat(dist),
+      difficulty:  dom.val('f-diff'),
+      surface:     dom.val('f-surf'),
+      elevation:   dom.val('f-elev') || null,
+      description: desc,
+      tip:         dom.val('f-tip') || null,
+      types:       tags.length ? tags : ['urban'],
+      color:       randomColor(),
+      geometry:    Draw.getGeoJSON(),
+    };
+
+    const btn = dom.get('submit-route-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
+
+    try {
+      await db.from('routes').insert(payload);
+      UI.closeRouteModal();
+      const city = state.allCities.find(c => c.id === cityId);
+      Toast.show(`Route added to ${city?.name ?? 'city'}!`, 'ok');
+      if (state.curCity?.id === cityId) {
+        state.cityRoutes = await db.from('routes_full').select('*').eq('city_id', cityId).order('distance').fetch();
+        App.buildFilters(); App.buildRouteList(); App.repaintMap();
+      }
+      App.loadHome();
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Submit Route →'; }
+      Toast.show('Could not save route — try again', 'err');
+      console.error('submitRoute:', err);
+    }
+  },
+
+  // ── Delete route ───────────────────────────────────────────────
+  async confirmDelete() {
+    const routeId    = state.pendingDeleteId;
+    const passphrase = dom.val('delete-passphrase');
+    const errEl      = dom.get('delete-error');
+    const btn        = dom.get('confirm-delete-btn');
+
+    if (!routeId)    { UI.closeDeleteModal(); return; }
+    if (!passphrase) {
+      if (errEl) errEl.textContent = 'Please enter the passphrase';
+      dom.get('delete-passphrase')?.focus();
+      return;
+    }
+
+    if (btn)   { btn.disabled = true; btn.textContent = 'Verifying…'; }
+    if (errEl) errEl.textContent = '';
+
+    try {
+      // Step 1: fetch route directly from routes table to check passphrase.
+      // Must use routes table (not routes_full view) since passphrase isn't in the view.
+      const url = `${SUPA_URL}/rest/v1/routes?select=id,passphrase&id=eq.${encodeURIComponent(routeId)}`;
+      const res = await window.fetch(url, {
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPA_KEY,
+          'Authorization': `Bearer ${SUPA_KEY}`,
+        },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(`Fetch failed: ${res.status} ${txt}`);
+      }
+
+      const rows = await res.json();
+      const route = rows?.[0];
+
+      if (!route) {
+        if (errEl) errEl.textContent = 'Route not found';
+        if (btn)   { btn.disabled = false; btn.textContent = 'Delete Route'; }
+        return;
+      }
+
+      // Step 2: verify passphrase
+      if (route.passphrase !== passphrase) {
+        if (errEl) errEl.textContent = 'Incorrect passphrase — try again';
+        if (btn)   { btn.disabled = false; btn.textContent = 'Delete Route'; }
+        dom.get('delete-passphrase')?.select();
+        return;
+      }
+
+      // Step 3: delete
+      if (btn) btn.textContent = 'Deleting…';
+      await db.from('routes').eq('id', routeId).delete();
+
+      UI.closeDeleteModal();
+      Toast.show('Route deleted', 'ok');
+
+      // Remove from local state and refresh UI
+      state.cityRoutes = state.cityRoutes.filter(r => r.id !== routeId);
+      state.curRoute   = null;
+      App.buildFilters();
+      App.buildRouteList();
+      App.repaintMap();
+
+      const pane = dom.get('detail-pane');
+      if (pane) pane.innerHTML = '<div class="detail-empty"><span class="detail-empty__icon" aria-hidden="true">🗺</span><span class="detail-empty__text">Select a route</span></div>';
+
+      App.loadHome();
+
+    } catch (err) {
+      if (btn)   { btn.disabled = false; btn.textContent = 'Delete Route'; }
+      if (errEl) errEl.textContent = 'Could not delete — try again';
+      console.error('confirmDelete:', err);
+    }
+  },
+
+  // ── Submit city ────────────────────────────────────────────────
+  async submitCity() {
+    const name  = dom.val('ac-name');
+    const state2 = dom.val('ac-state');
+    if (!name || !state2) { Toast.show('City name and state/country are required', 'err'); return; }
+    const emoji = dom.val('ac-emoji') || '🏙';
+    const desc  = dom.val('ac-desc');
+    const btn   = dom.get('submit-city-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
+
+    try {
+      const geo  = await window.fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(`${name}, ${state2}`)}&format=json&limit=1`).then(r => r.json());
+      const lat  = geo[0] ? parseFloat(geo[0].lat) : 39.5;
+      const lng  = geo[0] ? parseFloat(geo[0].lon) : -98.35;
+      await db.from('cities').insert({ name, state: state2, emoji, description: desc || null, lat, lng, zoom: 13 });
+      UI.closeCityModal();
+      Toast.show(`${name} added! Now add some routes.`, 'ok');
+      App.loadHome();
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Add City →'; }
+      Toast.show('Could not add city — try again', 'err');
+      console.error('submitCity:', err);
+    }
+  },
+};
+
+// ── Wire up remaining event listeners ───────────────────────────
+document.getElementById('tag-picker').addEventListener('click', e => {
+  if (e.target.classList.contains('tag-toggle')) e.target.classList.toggle('is-on');
+});
+document.getElementById('route-modal').addEventListener('click',  e => { if (e.target === e.currentTarget) UI.closeRouteModal(); });
+document.getElementById('city-modal').addEventListener('click',   e => { if (e.target === e.currentTarget) UI.closeCityModal(); });
+document.getElementById('delete-modal').addEventListener('click', e => { if (e.target === e.currentTarget) UI.closeDeleteModal(); });
+// Allow Enter key in passphrase field to confirm
+document.getElementById('delete-passphrase').addEventListener('keydown', e => { if (e.key === 'Enter') App.confirmDelete(); });
+
+// ── Boot ─────────────────────────────────────────────────────────
+App.loadHome();
+</script>
+</body>
+</html>
